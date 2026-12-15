@@ -9,6 +9,7 @@ import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.vehicle.VehicleExitEvent;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -19,13 +20,17 @@ import java.util.concurrent.ConcurrentHashMap;
 
 public class SitDuck extends JavaPlugin implements Listener {
 
-    private final Map<UUID, ArmorStand> sitting = new ConcurrentHashMap<>();
+    private final Map<UUID, ArmorStand> sitting =
+            new ConcurrentHashMap<>();
+
     private NamespacedKey sitKey;
 
     @Override
     public void onEnable() {
         sitKey = new NamespacedKey(this, "sitduck");
+
         Bukkit.getPluginManager().registerEvents(this, this);
+
         getLogger().info("SitDuck ativado!");
     }
 
@@ -36,9 +41,11 @@ public class SitDuck extends JavaPlugin implements Listener {
                 stand.remove();
             }
         }
+
         sitting.clear();
     }
 
+    @Override
     public boolean onCommand(
             org.bukkit.command.CommandSender sender,
             org.bukkit.command.Command command,
@@ -76,7 +83,8 @@ public class SitDuck extends JavaPlugin implements Listener {
 
         Material ground = location.clone()
                 .subtract(0, 0.1, 0)
-                .getBlock().getType();
+                .getBlock()
+                .getType();
 
         if (ground.isAir() || !ground.isSolid()) {
             player.sendMessage("§cVocê não pode sentar no ar!");
@@ -84,6 +92,7 @@ public class SitDuck extends JavaPlugin implements Listener {
         }
 
         for (Entity entity : player.getNearbyEntities(0.8, 0.8, 0.8)) {
+
             if (entity instanceof ArmorStand stand
                     && stand.getPersistentDataContainer()
                     .has(sitKey, PersistentDataType.BYTE)) {
@@ -99,4 +108,70 @@ public class SitDuck extends JavaPlugin implements Listener {
                 armorStand -> {
                     armorStand.setInvisible(true);
                     armorStand.setGravity(false);
-                    armor
+                    armorStand.setMarker(true);
+                    armorStand.setSmall(true);
+                    armorStand.setBasePlate(false);
+                    armorStand.setArms(false);
+                    armorStand.setInvulnerable(true);
+                    armorStand.setSilent(true);
+
+                    armorStand.getPersistentDataContainer().set(
+                            sitKey,
+                            PersistentDataType.BYTE,
+                            (byte) 1
+                    );
+                }
+        );
+
+        if (!stand.addPassenger(player)) {
+            stand.remove();
+            player.sendMessage("§cNão foi possível sentar!");
+            return;
+        }
+
+        sitting.put(player.getUniqueId(), stand);
+
+        player.sendMessage("§aVocê sentou! Use /sit para levantar.");
+    }
+
+    private void levantar(Player player) {
+
+        ArmorStand stand = sitting.remove(player.getUniqueId());
+
+        if (stand != null && stand.isValid()) {
+            stand.removePassenger(player);
+            stand.remove();
+        }
+
+        player.sendMessage("§eVocê levantou!");
+    }
+
+    @EventHandler
+    public void onVehicleExit(VehicleExitEvent event) {
+
+        if (!(event.getExited() instanceof Player player)) return;
+        if (!(event.getVehicle() instanceof ArmorStand stand)) return;
+
+        if (!stand.getPersistentDataContainer()
+                .has(sitKey, PersistentDataType.BYTE)) return;
+
+        sitting.remove(player.getUniqueId());
+
+        Bukkit.getScheduler().runTask(this, () -> {
+            if (stand.isValid()) {
+                stand.remove();
+            }
+        });
+    }
+
+    @EventHandler
+    public void onQuit(PlayerQuitEvent event) {
+        Player player = event.getPlayer();
+
+        ArmorStand stand = sitting.remove(player.getUniqueId());
+
+        if (stand != null && stand.isValid()) {
+            stand.remove();
+        }
+    }
+}
