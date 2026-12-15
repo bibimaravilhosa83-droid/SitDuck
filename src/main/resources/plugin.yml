@@ -1,0 +1,10 @@
+name: SitDuck
+version: 1.0.0
+main: me.duckmc.SitDuck
+api-version: '1.21'
+author: DuckMC
+
+commands:
+  sit:
+    description: Senta ou levanta
+    usage: /sit
